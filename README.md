@@ -1,72 +1,109 @@
-# PollVote — Secure Campus Election & Survey
+# PollVote
 
-PollVote gives campus organizers a reliable place to create and manage elections and surveys, while
-verified students submit their responses securely. It supports multi-question polls, one response per
-user per poll, configurable closing times and percentage-based results.
+Secure campus election and survey platform.
 
-**Stack:** React (Vite) · Node.js · Express · MongoDB Atlas (Mongoose) · Supabase Auth · Vercel (web) · Render (API)
+Organizers create elections and surveys with multiple questions and a closing time. Verified students vote once per poll, and results are shown as percentages.
 
----
+Built with React, Node.js, Express, MongoDB Atlas and Supabase Auth.
 
-## Module status
+## Screenshots
 
-| Module | Scope | Status |
-| --- | --- | --- |
-| 1 — Foundation & UI | Repo setup, React + Express structure, responsive layout & navigation, poll screens, MongoDB schemas | ✅ Done |
-| 2 — Core Logic & Data | Poll CRUD, questions & expiry, Supabase auth, vote API with duplicate checks | ⏳ Dec 07 – Dec 13 |
-| 3 — Secondary Features | Listing filters & search, validation, closing rules, live result bars | ⏳ Dec 14 – Dec 20 |
-| 4 — Testing & Release | E2E tests, Vercel + Render deploy, docs | ⏳ Dec 21 – Dec 27 |
+| Home | Browse polls |
+| --- | --- |
+| ![Home](docs/screenshots/home.png) | ![Browse polls](docs/screenshots/polls.png) |
+
+| Voting | Results |
+| --- | --- |
+| ![Voting](docs/screenshots/vote.png) | ![Results](docs/screenshots/results.png) |
+
+| Create poll | Organizer dashboard |
+| --- | --- |
+| ![Create poll](docs/screenshots/create-poll.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+
+## Features
+
+- Elections and surveys with single or multiple choice questions
+- One response per user per poll
+- Opening and closing times for each poll
+- Percentage based results
+- Poll list with status filters (open, upcoming, closed) and search
+- Organizer dashboard
+- Responsive layout for mobile and desktop
+
+## Tech stack
+
+| Part | Technology |
+| --- | --- |
+| Frontend | React, Vite, React Router |
+| Backend | Node.js, Express |
+| Database | MongoDB Atlas, Mongoose |
+| Auth | Supabase Auth |
+| Hosting | Vercel (frontend), Render (backend) |
 
 ## Project structure
 
 ```
 pollvote/
-├── client/                     React frontend (Vite)
-│   ├── src/
-│   │   ├── components/         Layout, Navbar, Footer, PollCard, ResultBar, StatusBadge …
-│   │   ├── pages/              Home, Polls, PollDetail, PollResults, CreatePoll, Dashboard, Login, Register, NotFound
-│   │   ├── data/mockPolls.js   Sample data used until the API is wired in Module 2
-│   │   ├── services/api.js     Fetch wrapper for the Express API
-│   │   ├── utils/poll.js       Status / time / percentage helpers
-│   │   └── styles/global.css   Design tokens + responsive styles
-│   └── vite.config.js          Dev proxy /api → http://localhost:5000
-└── server/                     Express API
+├── client/              React frontend
+│   └── src/
+│       ├── components/
+│       ├── pages/
+│       ├── services/
+│       ├── hooks/
+│       ├── utils/
+│       └── styles/
+└── server/              Express API
     └── src/
-        ├── config/             env + MongoDB connection
-        ├── models/             User, Poll, Question, Vote (Mongoose)
-        ├── routes/             /api/health, /api/polls (read-only in Module 1)
-        ├── middleware/         404 + error handler
-        ├── app.js              Express app (helmet, cors, morgan, json)
-        ├── index.js            Entry point
-        └── seed.js             Seeds a demo organizer + polls
+        ├── config/
+        ├── models/
+        ├── routes/
+        ├── middleware/
+        └── seed.js
 ```
 
-## Data model (MongoDB)
+## Database models
 
-- **User** — `supabaseId` (unique, links to Supabase Auth), `email`, `name`, `role` (`student` | `organizer` | `admin`), `isVerified`, `department`.
-- **Poll** — `title`, `description`, `type` (`election` | `survey`), `organizer` → User, `opensAt`, `closesAt`, `isPublished`, `resultsVisibility`, `allowedEmailDomains`. Status (`draft` / `upcoming` / `open` / `closed`) is a **virtual** computed from the dates so it can never go stale.
-- **Question** — `poll` → Poll, `text`, `type` (`single` | `multiple`), `options[]` (`text`, `voteCount`), `order`, `isRequired`, `maxSelections`.
-- **Vote** — `poll` → Poll, `user` → User, `answers[]` (`question`, `optionIds[]`). A **unique compound index on `{ poll, user }`** enforces one response per user per poll at the database level.
+- **User** – profile linked to a Supabase account, with a role (student, organizer or admin)
+- **Poll** – title, description, type, organizer, open and close times, results visibility
+- **Question** – belongs to a poll, single or multiple choice, list of options
+- **Vote** – one per user per poll (unique index on poll and user)
 
-## Getting started
-
-Requires **Node.js 18+** and a MongoDB Atlas connection string.
-
-```bash
-npm install                     # installs client + server (npm workspaces)
-cp server/.env.example server/.env
-cp client/.env.example client/.env
-# put your MONGODB_URI in server/.env
-npm run seed                    # optional: demo data
-npm run dev                     # API on :5000, web on :5173
-```
-
-The frontend runs on mock data out of the box, so the UI works even before MongoDB is configured.
-
-## API (Module 1)
+## API
 
 | Method | Route | Description |
 | --- | --- | --- |
-| GET | `/api/health` | Service + database status |
-| GET | `/api/polls` | List published polls (with computed status) |
-| GET | `/api/polls/:id` | Poll with its questions |
+| GET | `/api/health` | Server and database status |
+| GET | `/api/polls` | List published polls |
+| GET | `/api/polls/:id` | Get a poll with its questions |
+
+## Running locally
+
+Requirements: Node.js 18+ and a MongoDB Atlas cluster.
+
+```bash
+git clone https://github.com/nafeygillani/PollVote.git
+cd PollVote
+npm install
+```
+
+Create `server/.env` from `server/.env.example` and set `MONGODB_URI`, then:
+
+```bash
+npm run seed   # sample data
+npm run dev    # API on http://localhost:5000, app on http://localhost:5173
+```
+
+## Roadmap
+
+- [x] Module 1 – Project setup, layout, poll screens, database models
+- [ ] Module 2 – Poll create/edit/delete, authentication, voting API
+- [ ] Module 3 – Filters, search, validation, live results
+- [ ] Module 4 – Testing and deployment
+
+## Author
+
+Muhammad Nafey Mubeen Gillani
+
+## License
+
+MIT

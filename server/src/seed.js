@@ -33,10 +33,11 @@ async function seed() {
         opensAt: new Date(now - 2 * DAY),
         closesAt: new Date(now + 5 * DAY),
         resultsVisibility: 'after_close',
+        totalResponses: 412,
       },
       questions: [
-        { text: 'Who should be President?', options: ['Ayesha Khan', 'Bilal Ahmed', 'Sara Malik'] },
-        { text: 'Who should be General Secretary?', options: ['Hamza Raza', 'Fatima Noor'] },
+        { text: 'Who should be President?', options: [['Ayesha Khan', 168], ['Bilal Ahmed', 141], ['Sara Malik', 103]] },
+        { text: 'Who should be General Secretary?', options: [['Hamza Raza', 230], ['Fatima Noor', 182]] },
       ],
     },
     {
@@ -47,14 +48,15 @@ async function seed() {
         opensAt: new Date(now - 7 * DAY),
         closesAt: new Date(now + 2 * DAY),
         resultsVisibility: 'always',
+        totalResponses: 286,
       },
       questions: [
-        { text: 'How would you rate food quality?', options: ['Excellent', 'Good', 'Average', 'Poor'] },
+        { text: 'How would you rate food quality?', options: [['Excellent', 34], ['Good', 112], ['Average', 98], ['Poor', 42]] },
         {
           text: 'What should we improve first? (pick up to 2)',
           type: 'multiple',
           maxSelections: 2,
-          options: ['Prices', 'Menu variety', 'Seating', 'Hygiene', 'Service speed'],
+          options: [['Prices', 171], ['Menu variety', 133], ['Seating', 88], ['Hygiene', 61], ['Service speed', 97]],
         },
       ],
     },
@@ -66,8 +68,9 @@ async function seed() {
         opensAt: new Date(now - 20 * DAY),
         closesAt: new Date(now - 6 * DAY),
         resultsVisibility: 'always',
+        totalResponses: 538,
       },
-      questions: [{ text: 'Preferred week', options: ['Jan 12–16', 'Feb 9–13', 'Mar 2–6'] }],
+      questions: [{ text: 'Preferred week', options: [['Jan 12–16', 121], ['Feb 9–13', 297], ['Mar 2–6', 120]] }],
     },
     {
       poll: {
@@ -90,7 +93,8 @@ async function seed() {
         type: q.type || 'single',
         maxSelections: q.maxSelections ?? null,
         order: i,
-        options: q.options.map((text) => ({ text })),
+        // an option is either "text" or ["text", sampleVoteCount]
+        options: q.options.map((o) => (Array.isArray(o) ? { text: o[0], voteCount: o[1] } : { text: o })),
       }))
     );
   }

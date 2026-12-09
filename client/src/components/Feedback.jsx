@@ -9,14 +9,30 @@ export function Loader({ label = 'Loading…' }) {
   );
 }
 
-export function ErrorState({ error, backTo = '/polls' }) {
+function errorTitle(error) {
+  if (error?.network) return 'You seem to be offline';
+  if (error?.status === 404) return 'Not found';
+  if (error?.status === 401) return 'Please log in again';
+  if (error?.status === 403) return 'You don’t have access to this';
+  return 'Something went wrong';
+}
+
+export function ErrorState({ error, backTo = '/polls', backLabel = 'Back to polls', onRetry, title }) {
+  const canRetry = onRetry && (error?.network || !error?.status || error.status >= 500);
   return (
-    <div className="state card">
-      <h2>{error?.status === 404 ? 'Poll not found' : 'Something went wrong'}</h2>
+    <div className="state card" role="alert">
+      <h2>{title || errorTitle(error)}</h2>
       <p className="muted">{error?.message || 'Please try again later.'}</p>
-      <Link to={backTo} className="btn btn-outline">
-        Back to polls
-      </Link>
+      <div className="icon-actions">
+        {canRetry && (
+          <button type="button" className="btn btn-primary" onClick={onRetry}>
+            Try again
+          </button>
+        )}
+        <Link to={backTo} className="btn btn-outline">
+          {backLabel}
+        </Link>
+      </div>
     </div>
   );
 }

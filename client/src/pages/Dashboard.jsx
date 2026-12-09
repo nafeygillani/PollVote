@@ -5,7 +5,10 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { Loader, ErrorState, EmptyState } from '../components/Feedback.jsx';
 import useAsync from '../hooks/useAsync.js';
 import { closePoll, deletePoll, fetchMyPolls, updatePoll } from '../services/api.js';
-import { formatDate, getPollStatus } from '../utils/poll.js';
+import { filterPolls, formatDate, getPollStatus } from '../utils/poll.js';
+
+const STATUSES = ['all', 'open', 'upcoming', 'draft', 'closed'];
+const LABELS = { all: 'All', open: 'Open', upcoming: 'Upcoming', draft: 'Drafts', closed: 'Closed' };
 
 export default function Dashboard() {
   const { data: polls, loading, error, reload } = useAsync(fetchMyPolls, []);
@@ -14,6 +17,8 @@ export default function Dashboard() {
   const [flash, setFlash] = useState(location.state?.flash || '');
   const [actionError, setActionError] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [query, setQuery] = useState('');
 
   // Clear the router state so the flash message doesn't come back on refresh
   useEffect(() => {
@@ -21,7 +26,7 @@ export default function Dashboard() {
   }, [location, navigate]);
 
   if (loading && !polls) return <Loader label="Loading dashboard…" />;
-  if (error) return <ErrorState error={error} backTo="/" />;
+  if (error) return <ErrorState error={error} onRetry={reload} backTo="/" backLabel="Back to home" />;
 
   const run = async (poll, action, message) => {
     setBusyId(poll._id);
@@ -54,6 +59,7 @@ export default function Dashboard() {
   };
 
   const list = polls || [];
+  const view = filterPolls(list, { status: statusFilter, q: query, sort: 'newest' }, { limit: Infinity, statuses: STATUSES.slice(1) });
   const stats = [
     { label: 'Your polls', value: list.length },
     { label: 'Open now', value: list.filter((p) => getPollStatus(p) === 'open').length },
@@ -94,6 +100,35 @@ export default function Dashboard() {
         ))}
       </div>
 
+      {list.length > 0 && (
+        <div className="toolbar">
+          <div className="tabs" role="group" aria-label="Filter by status">
+            {STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={statusFilter === s}
+                className={`tab ${statusFilter === s ? 'is-active' : ''}`}
+                onClick={() => setStatusFilter(s)}
+              >
+                {LABELS[s]}
+                <span className="tab-count">{view.meta.counts[s] ?? 0}</span>
+              </button>
+            ))}
+          </div>
+          <label className="search">
+            <span className="sr-only">Search your polls</span>
+            <input type="search" placeholder="Search your polls…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        </div>
+      )}
+
+      {list.length > 0 && view.data.length === 0 && (
+        <EmptyState title="No polls match">
+          <p className="muted">Try another status or search term.</p>
+        </EmptyState>
+      )}
+
       {list.length === 0 ? (
         <EmptyState title="No polls yet">
           <p className="muted">Create your first election or survey to see it here.</p>
@@ -101,7 +136,7 @@ export default function Dashboard() {
             Create a poll
           </Link>
         </EmptyState>
-      ) : (
+      ) : view.data.length === 0 ? null : (
         <div className="card table-card">
           <div className="table-scroll">
             <table className="table">
@@ -119,7 +154,7 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                {list.map((p) => {
+                {view.data.map((p) => {
                   const status = getPollStatus(p);
                   const busy = busyId === p._id;
                   return (
@@ -150,9 +185,11 @@ export default function Dashboard() {
                             Results
                           </Link>
                         )}
-                        <Link to={`/polls/${p._id}/edit`} className="btn btn-ghost btn-sm">
-                          Edit
-                        </Link>
+                        {status !== 'closed' && (
+                          <Link to={`/polls/${p._id}/edit`} className="btn btn-ghost btn-sm">
+                            Edit
+                          </Link>
+                        )}
                         {status === 'open' && (
                           <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleClose(p)} disabled={busy}>
                             Close

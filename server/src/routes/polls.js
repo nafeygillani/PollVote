@@ -6,6 +6,7 @@ import { optionalAuth, requireAuth, requireOrganizer, requireVerified } from '..
 import { ApiError } from '../middleware/errorHandler.js';
 import { parsePollFields, parseQuestions } from '../services/pollInput.js';
 import { castVote } from '../services/voting.js';
+import { LIST_STATUSES, SORTS, baseFilter, parseListQuery, statusCondition } from '../services/pollQuery.js';
 
 const router = Router();
 
@@ -34,12 +35,21 @@ function assertCanManage(poll, user) {
   if (!canManage(poll, user)) throw new ApiError(404, 'Poll not found');
 }
 
-/** Closing time must follow the opening time, and be in the future when going live. */
+const MIN_DURATION_MS = 5 * 60_000; // 5 minutes
+const MAX_DURATION_MS = 366 * 86_400_000; // about a year
+
+/**
+ * Closing rules: the poll must run for at least 5 minutes and at most a year,
+ * and the closing time must be in the future when the poll goes live.
+ */
 function checkTimes(opensAt, closesAt, requireFuture) {
-  if (!closesAt) throw new ApiError(400, 'Validation failed', { closesAt: 'A closing time is required' });
-  if (opensAt && closesAt <= opensAt) {
-    throw new ApiError(400, 'Validation failed', { closesAt: 'Closing time must be after the opening time' });
-  }
+  const fail = (closes) => {
+    throw new ApiError(400, 'Validation failed', { closesAt: closes });
+  };
+  if (!closesAt) fail('A closing time is required');
+  if (opensAt && closesAt <= opensAt) fail('Closing time must be after the opening time');
+  if (opensAt && closesAt - opensAt < MIN_DURATION_MS) fail('The poll must stay open for at least 5 minutes');
+  if (opensAt && closesAt - opensAt > MAX_DURATION_MS) fail('A poll can stay open for at most a year');
   if (requireFuture && closesAt <= new Date()) {
     throw new ApiError(400, 'Validation failed', { closesAt: 'Closing time must be in the future' });
   }
@@ -52,14 +62,44 @@ function toListItem(poll) {
   return json;
 }
 
-function listQuery(filter) {
-  return (
+/**
+ * One page of polls in `scope` plus per-status counts for the filter tabs.
+ * The counts ignore the status filter but respect type and search.
+ */
+async function listPolls(scope, query, options) {
+  const params = parseListQuery(query, options);
+  const now = new Date();
+  const base = baseFilter(scope, params);
+  const filter = params.status ? { ...base, ...statusCondition(params.status, now) } : base;
+
+  const [polls, total, all, ...statusCounts] = await Promise.all([
     Poll.find(filter)
-      .sort({ createdAt: -1 })
+      .sort(SORTS[params.sort])
+      .skip((params.page - 1) * params.limit)
+      .limit(params.limit)
       .populate('organizer', 'name department')
       // virtual populate needs the foreignField (poll) selected to match docs
-      .populate({ path: 'questions', select: '_id poll' })
-  );
+      .populate({ path: 'questions', select: '_id poll' }),
+    Poll.countDocuments(filter),
+    Poll.countDocuments(base),
+    ...options.statuses.map((s) => Poll.countDocuments({ ...base, ...statusCondition(s, now) })),
+  ]);
+
+  const counts = { all };
+  options.statuses.forEach((s, i) => {
+    counts[s] = statusCounts[i];
+  });
+
+  return {
+    data: polls.map(toListItem),
+    meta: {
+      total,
+      page: params.page,
+      limit: params.limit,
+      pages: Math.max(1, Math.ceil(total / params.limit)),
+      counts,
+    },
+  };
 }
 
 /** Full poll for one viewer: adds their vote and hides counts they may not see yet. */
@@ -95,12 +135,13 @@ async function serializePoll(pollId, user) {
 
 // ---------- reads ----------
 
-// GET /api/polls – published polls, newest first
+const PUBLIC_STATUSES = LIST_STATUSES.filter((s) => s !== 'draft');
+
+// GET /api/polls?status=&type=&q=&sort=&page=&limit= – published polls
 router.get(
   '/',
   asyncRoute(async (req, res) => {
-    const polls = await listQuery({ isPublished: true });
-    res.json({ data: polls.map(toListItem) });
+    res.json(await listPolls({ isPublished: true }, req.query, { statuses: PUBLIC_STATUSES }));
   })
 );
 
@@ -110,8 +151,9 @@ router.get(
   requireAuth,
   requireOrganizer,
   asyncRoute(async (req, res) => {
-    const polls = await listQuery({ organizer: req.user._id });
-    res.json({ data: polls.map(toListItem) });
+    // Organizers rarely have many polls, so the dashboard gets up to 100 at once
+    const scope = { organizer: req.user._id };
+    res.json(await listPolls(scope, req.query, { statuses: LIST_STATUSES, defaultLimit: 100, maxLimit: 100 }));
   })
 );
 
@@ -162,6 +204,9 @@ router.patch(
   asyncRoute(async (req, res) => {
     const poll = await loadPoll(req.params.id);
     assertCanManage(poll, req.user);
+    if (poll.status === 'closed') {
+      throw new ApiError(409, 'This poll has closed, so it can no longer be edited');
+    }
 
     const body = req.body || {};
     const fields = parsePollFields(body);

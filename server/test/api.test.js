@@ -109,6 +109,13 @@ describe('poll lifecycle and voting', () => {
     assert.equal(badTiming.status, 400);
     assert.match(badTiming.body.error.details.closesAt, /after the opening time/);
 
+    const tooShort = await call('POST', '/polls', {
+      as: 'org',
+      body: { ...draftPoll(), opensAt: inDays(0), closesAt: new Date(Date.now() + 2 * 60_000).toISOString() },
+    });
+    assert.equal(tooShort.status, 400);
+    assert.match(tooShort.body.error.details.closesAt, /at least 5 minutes/);
+
     const emptyOption = await call('POST', '/polls', {
       as: 'org',
       body: { ...draftPoll(), questions: [{ text: 'Q', options: ['A', ''] }] },
@@ -311,11 +318,83 @@ describe('poll lifecycle and voting', () => {
     assert.equal(again.status, 409);
   });
 
+  test('a closed poll can no longer be edited', async () => {
+    const res = await call('PATCH', `/polls/${pollId}`, { as: 'org', body: { closesAt: inDays(3) } });
+    assert.equal(res.status, 409);
+    assert.match(res.body.error.message, /closed/);
+  });
+
   test('deleting a poll removes its questions and votes', async () => {
     const res = await call('DELETE', `/polls/${pollId}`, { as: 'org' });
     assert.equal(res.status, 204);
     assert.equal((await call('GET', `/polls/${pollId}`, { as: 'org' })).status, 404);
     assert.equal(await Question.countDocuments({ poll: pollId }), 0);
     assert.equal(await Vote.countDocuments({ poll: pollId }), 0);
+  });
+});
+
+describe('listing, filters and search', () => {
+  const titles = (res) => res.body.data.map((p) => p.title);
+
+  before(async () => {
+    const me = await call('GET', '/auth/me', { as: 'org' });
+    const organizer = me.body.data._id;
+    const at = (days) => new Date(Date.now() + days * 86_400_000);
+    const base = { organizer, description: '', isPublished: true };
+    await Poll.create([
+      { ...base, title: 'Student Council Election', type: 'election', opensAt: at(-1), closesAt: at(3), totalResponses: 50 },
+      { ...base, title: 'Library hours survey', type: 'survey', opensAt: at(-1), closesAt: at(1), totalResponses: 5 },
+      { ...base, title: 'Sports day (fun) survey', type: 'survey', opensAt: at(2), closesAt: at(5) },
+      { ...base, title: 'Old cafeteria election', type: 'election', opensAt: at(-10), closesAt: at(-1), totalResponses: 9 },
+      { ...base, title: 'Draft idea', type: 'survey', isPublished: false, closesAt: at(4) },
+    ]);
+  });
+
+  test('lists published polls with counts per status', async () => {
+    const res = await call('GET', '/polls');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.meta.total, 4);
+    assert.deepEqual(res.body.meta.counts, { all: 4, open: 2, upcoming: 1, closed: 1 });
+    assert.ok(!titles(res).includes('Draft idea'));
+  });
+
+  test('filters by status and type', async () => {
+    const open = await call('GET', '/polls?status=open');
+    assert.deepEqual(titles(open).sort(), ['Library hours survey', 'Student Council Election']);
+    assert.equal(open.body.meta.counts.all, 4);
+
+    const closedElections = await call('GET', '/polls?status=closed&type=election');
+    assert.deepEqual(titles(closedElections), ['Old cafeteria election']);
+
+    const surveys = await call('GET', '/polls?type=survey');
+    assert.deepEqual(surveys.body.meta.counts, { all: 2, open: 1, upcoming: 1, closed: 0 });
+  });
+
+  test('searches titles and descriptions without regex surprises', async () => {
+    assert.deepEqual(titles(await call('GET', '/polls?q=elec')).sort(), ['Old cafeteria election', 'Student Council Election']);
+    assert.deepEqual(titles(await call('GET', '/polls?q=LIBRARY')), ['Library hours survey']);
+    assert.deepEqual(titles(await call('GET', `/polls?q=${encodeURIComponent('(fun)')}`)), ['Sports day (fun) survey']);
+    assert.equal((await call('GET', '/polls?q=.*')).body.meta.total, 0);
+  });
+
+  test('sorts and paginates', async () => {
+    assert.equal(titles(await call('GET', '/polls?sort=popular'))[0], 'Student Council Election');
+    assert.equal(titles(await call('GET', '/polls?status=open&sort=closing'))[0], 'Library hours survey');
+
+    const page2 = await call('GET', '/polls?limit=3&page=2');
+    assert.equal(page2.body.data.length, 1);
+    assert.equal(page2.body.meta.pages, 2);
+  });
+
+  test('rejects unknown filter values', async () => {
+    assert.equal((await call('GET', '/polls?status=draft')).status, 400);
+    assert.equal((await call('GET', '/polls?sort=random')).status, 400);
+    assert.equal((await call('GET', '/polls?limit=0')).status, 400);
+  });
+
+  test('organizers can filter their own drafts', async () => {
+    const res = await call('GET', '/polls/mine?status=draft', { as: 'org' });
+    assert.deepEqual(titles(res), ['Draft idea']);
+    assert.equal(res.body.meta.counts.draft, 1);
   });
 });

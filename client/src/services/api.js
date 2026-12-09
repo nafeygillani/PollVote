@@ -1,4 +1,5 @@
 import { mockPolls } from '../data/mockPolls.js';
+import { filterPolls, listParams } from '../utils/poll.js';
 import { getAccessToken } from '../lib/supabase.js';
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -6,18 +7,27 @@ const USE_MOCK = import.meta.env.VITE_USE_MOCK; // 'true' | 'false' | undefined
 
 async function request(path, { method = 'GET', body } = {}) {
   const token = await getAccessToken();
-  const res = await fetch(`${API_URL}/api${path}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token && { Authorization: `Bearer ${token}` }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(`${API_URL}/api${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    const err = new Error('Can’t reach the server. Check your connection and try again.');
+    err.status = 0;
+    err.network = true;
+    throw err;
+  }
   if (res.status === 204) return {};
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(json?.error?.message || `Request failed (${res.status})`);
+    const fallback = res.status >= 500 ? 'The server ran into a problem. Please try again.' : `Request failed (${res.status})`;
+    const err = new Error(json?.error?.message || fallback);
     err.status = res.status;
     err.details = json?.error?.details;
     err.fromApi = Boolean(json?.error); // false when a proxy/host answered instead of our API
@@ -31,26 +41,29 @@ async function request(path, { method = 'GET', body } = {}) {
  * Returns { data, isDemo }.
  */
 async function withFallback(apiCall, mockValue) {
-  if (USE_MOCK === 'true') return { data: mockValue(), isDemo: true };
+  const demo = () => ({ data: null, meta: undefined, ...mockValue(), isDemo: true });
+  if (USE_MOCK === 'true') return demo();
   try {
     const body = await apiCall();
-    return { data: body.data, isDemo: false };
+    return { data: body.data, meta: body.meta, isDemo: false };
   } catch (err) {
     // Network error, proxy error (Vite returns 500 when :5000 is down) or API without a database
     const unreachable = !err.fromApi || [502, 503, 504].includes(err.status);
-    if (USE_MOCK !== 'false' && unreachable) return { data: mockValue(), isDemo: true };
+    if (USE_MOCK !== 'false' && unreachable) return demo();
     throw err;
   }
 }
 
-const live = (apiCall) => apiCall().then((body) => ({ data: body.data, isDemo: false }));
+const live = (apiCall) => apiCall().then((body) => ({ data: body.data, meta: body.meta, isDemo: false }));
 
 // ---------- polls ----------
 
-export function fetchPolls() {
+/** filters: { status, type, q, sort, page } – see LIST_DEFAULTS in utils/poll.js */
+export function fetchPolls(filters = {}) {
+  const query = new URLSearchParams(listParams(filters)).toString();
   return withFallback(
-    () => request('/polls'),
-    () => mockPolls
+    () => request(`/polls${query ? `?${query}` : ''}`),
+    () => filterPolls(mockPolls, filters)
   );
 }
 
@@ -64,7 +77,7 @@ export function fetchPoll(id) {
         err.status = 404;
         throw err;
       }
-      return poll;
+      return { data: poll };
     }
   );
 }

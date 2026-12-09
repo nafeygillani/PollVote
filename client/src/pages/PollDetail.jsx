@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import StatusBadge, { TypeBadge } from '../components/StatusBadge.jsx';
 import { Loader, ErrorState, DemoNotice } from '../components/Feedback.jsx';
 import useAsync from '../hooks/useAsync.js';
+import useRefreshAt from '../hooks/useRefreshAt.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { fetchPoll, submitVote } from '../services/api.js';
 import { formatDate, getPollStatus, timingLabel } from '../utils/poll.js';
@@ -15,7 +16,7 @@ export default function PollDetail() {
   const { id } = useParams();
   const location = useLocation();
   const { session, user, loading: authLoading } = useAuth();
-  const { data: poll, isDemo, loading, error, setData } = useAsync(() => fetchPoll(id), [id, session?.user?.id]);
+  const { data: poll, isDemo, loading, error, setData, reload } = useAsync(() => fetchPoll(id), [id, session?.user?.id]);
   const [answers, setAnswers] = useState({});
   const [notice, setNotice] = useState({ type: '', text: '' });
   const [submitting, setSubmitting] = useState(false);
@@ -24,8 +25,11 @@ export default function PollDetail() {
     setAnswers(answersFromVote(poll?.myVote));
   }, [poll?.myVote]);
 
+  // Closing rule in the UI: lock the ballot the moment the poll closes (or open it when it starts)
+  useRefreshAt(poll && !isDemo ? [poll.opensAt, poll.closesAt] : [], reload);
+
   if (loading && !poll) return <Loader label="Loading poll…" />;
-  if (error) return <ErrorState error={error} />;
+  if (error) return <ErrorState error={error} onRetry={reload} />;
 
   const status = getPollStatus(poll);
   const questions = poll.questions || [];
@@ -51,7 +55,9 @@ export default function PollDetail() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (missingRequired) {
+      const first = questions.find((q) => q.isRequired !== false && !(answers[q._id] || []).length);
       setNotice({ type: 'error', text: 'Please answer every required question before submitting.' });
+      document.getElementById(`q-${first._id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
     setSubmitting(true);
@@ -64,6 +70,8 @@ export default function PollDetail() {
       setNotice({ type: 'success', text: 'Thanks, your response has been recorded.' });
     } catch (err) {
       setNotice({ type: 'error', text: err.message });
+      // Closed in the meantime, or already answered in another tab: show the poll as it is now
+      if (err.status === 403 || err.status === 409) reload();
     } finally {
       setSubmitting(false);
     }
@@ -168,7 +176,12 @@ export default function PollDetail() {
           const selected = answers[q._id] || [];
           const inputType = q.type === 'multiple' ? 'checkbox' : 'radio';
           return (
-            <fieldset key={q._id} className="card question" disabled={!canVote || needsLogin || submitting}>
+            <fieldset
+              key={q._id}
+              id={`q-${q._id}`}
+              className={`card question ${notice.type === 'error' && missingRequired && q.isRequired !== false && !selected.length ? 'is-missing' : ''}`}
+              disabled={!canVote || needsLogin || submitting}
+            >
               <legend>
                 <span className="q-number">Q{idx + 1}</span> {q.text}
                 {q.isRequired !== false && (

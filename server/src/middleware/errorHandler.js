@@ -18,7 +18,11 @@ export function errorHandler(err, req, res, next) {
   let message = err.message || 'Internal server error';
   let details = err.details;
 
-  if (err.name === 'ValidationError') {
+  if (err.type === 'entity.parse.failed') {
+    message = 'Request body is not valid JSON';
+  } else if (err.type === 'entity.too.large') {
+    message = 'Request body is too large';
+  } else if (err.name === 'ValidationError') {
     status = 400;
     message = 'Validation failed';
     details = Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k, v.message]));

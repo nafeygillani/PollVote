@@ -3,7 +3,6 @@ import PollCard from '../components/PollCard.jsx';
 import { Loader, DemoNotice } from '../components/Feedback.jsx';
 import useAsync from '../hooks/useAsync.js';
 import { fetchPolls } from '../services/api.js';
-import { getPollStatus } from '../utils/poll.js';
 
 const features = [
   {
@@ -25,8 +24,8 @@ const features = [
 ];
 
 export default function Home() {
-  const { data: polls, isDemo, loading } = useAsync(fetchPolls, []);
-  const openPolls = (polls || []).filter((p) => getPollStatus(p) === 'open').slice(0, 3);
+  const { data: polls, isDemo, loading } = useAsync(() => fetchPolls({ status: 'open', sort: 'closing' }), []);
+  const openPolls = (polls || []).slice(0, 3);
 
   return (
     <>

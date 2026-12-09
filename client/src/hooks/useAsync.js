@@ -2,18 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 
 /**
  * Runs an async loader whenever deps change.
- * Returns { data, isDemo, loading, error, reload, setData }.
+ * Returns { data, meta, isDemo, loading, error, reload, setData }.
+ * The previous data stays in place while a reload is in flight, so lists don't flash.
  */
 export default function useAsync(loader, deps = []) {
-  const [state, setState] = useState({ data: null, isDemo: false, loading: true, error: null });
+  const [state, setState] = useState({ data: null, meta: undefined, isDemo: false, loading: true, error: null });
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
     setState((s) => ({ ...s, loading: true, error: null }));
     loader()
-      .then((res) => active && setState({ data: res.data, isDemo: res.isDemo, loading: false, error: null }))
-      .catch((error) => active && setState({ data: null, isDemo: false, loading: false, error }));
+      .then((res) => active && setState({ data: res.data, meta: res.meta, isDemo: res.isDemo, loading: false, error: null }))
+      .catch((error) => active && setState({ data: null, meta: undefined, isDemo: false, loading: false, error }));
     return () => {
       active = false;
     };

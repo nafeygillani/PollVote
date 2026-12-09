@@ -27,7 +27,7 @@ Do the steps in this order, because each one needs a URL from the one before.
    | --- | --- |
    | `MONGODB_URI` | The connection string from step 1 |
    | `CLIENT_ORIGIN` | `https://pollvote.vercel.app` for now; corrected in step 4 |
-   | `SUPABASE_URL` | Supabase → Project Settings → API → Project URL |
+   | `SUPABASE_URL` | Supabase → Project Settings → Data API → Project URL, like `https://abcdefghijklmnop.supabase.co` (not the address of the dashboard page) |
    | `SUPABASE_ANON_KEY` | The **publishable / anon** key from the same page (never the `service_role` or secret key) |
    | `ADMIN_EMAILS` | Your own email, so you get the admin role. Leave empty if not needed |
 
@@ -103,6 +103,7 @@ Then try the real flows by hand:
 | `/api/health` shows `"database": "disconnected"` | Atlas Network Access doesn't allow `0.0.0.0/0`, or `MONGODB_URI` is wrong |
 | Browser console: *blocked by CORS policy* | `CLIENT_ORIGIN` on Render doesn't match the Vercel URL exactly (https, no trailing slash) |
 | "The server sent an unexpected reply" | `VITE_API_URL` is missing on Vercel, so the app called itself. Set it and redeploy |
+| Sign-up says "Failed to fetch" or "Can’t reach the sign-in service" | `VITE_SUPABASE_URL` isn’t the `https://<project>.supabase.co` address. Fix it on Vercel and redeploy |
 | Login works but every request says "session has expired" | `SUPABASE_URL` / `SUPABASE_ANON_KEY` on Render belong to a different Supabase project than the frontend's |
 | Confirmation email links to localhost | Supabase Site URL / Redirect URLs not updated (step 4.2) |
 | 404 when refreshing a page | Vercel Root Directory isn't `client`, so `vercel.json` wasn't used |

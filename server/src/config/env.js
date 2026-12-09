@@ -11,12 +11,26 @@ const list = (value) =>
     .map((v) => v.trim())
     .filter(Boolean);
 
+/** Project API URL from SUPABASE_URL, also accepting a dashboard link pasted by mistake. */
+export function supabaseApiUrl(raw) {
+  const value = (raw || '').trim();
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    const ref = /(^|\.)supabase\.com$/.test(url.hostname) && url.pathname.match(/\/project\/([a-z0-9]+)/)?.[1];
+    if (ref) return `https://${ref}.supabase.co`;
+    return url.origin;
+  } catch {
+    return value;
+  }
+}
+
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT) || 5000,
   mongoUri: process.env.MONGODB_URI || '',
   clientOrigins: list(process.env.CLIENT_ORIGIN || 'http://localhost:5173'),
-  supabaseUrl: process.env.SUPABASE_URL || '',
+  supabaseUrl: supabaseApiUrl(process.env.SUPABASE_URL),
   // anon / publishable key: only used to ask Supabase who a token belongs to
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
   // Emails that always get the admin role (comma-separated)

@@ -8,6 +8,11 @@ Built with React, Node.js, Express, MongoDB Atlas and Supabase Auth.
 
 [![CI](https://github.com/nafeygillani/PollVote/actions/workflows/ci.yml/badge.svg)](https://github.com/nafeygillani/PollVote/actions/workflows/ci.yml)
 
+**Live app:** https://poll-vote-mauve.vercel.app
+**API:** https://pollvote-api.onrender.com/api/health
+
+The API is on Render's free plan, so the first request after a quiet spell can take up to a minute while it wakes up.
+
 ## Screenshots
 
 | Home | Browse polls |
@@ -165,7 +170,7 @@ The API is deployed to Render from [`render.yaml`](render.yaml) and the frontend
 After deploying, check everything end to end:
 
 ```bash
-npm run smoke -- --api https://<api>.onrender.com --web https://<app>.vercel.app
+npm run smoke -- --api https://pollvote-api.onrender.com --web https://poll-vote-mauve.vercel.app
 ```
 
 ### Environment variables
@@ -186,7 +191,7 @@ npm run smoke -- --api https://<api>.onrender.com --web https://<app>.vercel.app
 - [x] Module 1 – Project setup, layout, poll screens, database models
 - [x] Module 2 – Poll create/edit/delete, authentication, voting API
 - [x] Module 3 – Filters, search, validation, live results
-- [ ] Module 4 – Testing and deployment (tests, CI and deploy setup done; live deployment next)
+- [x] Module 4 – Testing and deployment
 
 ## Author
 

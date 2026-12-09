@@ -8,6 +8,7 @@ import { parsePollFields, parseQuestions } from '../src/services/pollInput.js';
 import { emailAllowed, validateBallot } from '../src/services/voting.js';
 import { baseFilter, parseListQuery, statusCondition } from '../src/services/pollQuery.js';
 import rateLimit from '../src/middleware/rateLimit.js';
+import { supabaseApiUrl } from '../src/config/env.js';
 
 const fails = (fn, status, detailKey) => {
   try {
@@ -223,5 +224,24 @@ describe('rate limiting', () => {
   test('only counts the listed methods', async () => {
     const limiter = rateLimit({ name: 'Test', windowMs: 60_000, max: 1, methods: ['POST'] });
     for (let i = 0; i < 3; i += 1) assert.equal((await run(limiter, { method: 'GET' })).err, undefined);
+  });
+});
+
+describe('SUPABASE_URL', () => {
+  test('accepts the API URL, with or without a path', () => {
+    assert.equal(supabaseApiUrl('https://abcd1234.supabase.co'), 'https://abcd1234.supabase.co');
+    assert.equal(supabaseApiUrl(' https://abcd1234.supabase.co/auth/v1/ '), 'https://abcd1234.supabase.co');
+  });
+
+  test('turns a dashboard link into the API URL', () => {
+    assert.equal(
+      supabaseApiUrl('https://supabase.com/dashboard/project/abcd1234/settings/api-keys'),
+      'https://abcd1234.supabase.co'
+    );
+  });
+
+  test('leaves empty values empty', () => {
+    assert.equal(supabaseApiUrl(''), '');
+    assert.equal(supabaseApiUrl(undefined), '');
   });
 });

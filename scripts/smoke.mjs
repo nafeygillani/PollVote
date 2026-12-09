@@ -118,7 +118,29 @@ async function checkWeb() {
   if (api) {
     check(bundle.text.includes(new URL(api).host), 'Frontend is built with VITE_API_URL pointing at the API', 'Set VITE_API_URL on Vercel and redeploy');
   }
-  check(bundle.text.includes('supabase.co'), 'Frontend is built with the Supabase URL', 'Set VITE_SUPABASE_URL on Vercel and redeploy');
+  await checkSupabase(bundle.text);
+}
+
+/** Finds the Supabase project the frontend was built with and checks it really answers. */
+async function checkSupabase(bundle) {
+  const apiUrl = bundle.match(/"https:\/\/([a-z0-9]{20})\.supabase\.co\/?"/);
+  const dashboard = bundle.match(/"https:\/\/supabase\.com\/dashboard\/project\/([a-z0-9]+)[^"]*"/);
+  const ref = apiUrl?.[1] || dashboard?.[1];
+  if (!ref) return fail('Frontend is built with a Supabase project URL', 'Set VITE_SUPABASE_URL on Vercel to https://<project>.supabase.co and redeploy');
+  if (apiUrl) pass(`Frontend uses Supabase project ${ref}`);
+  else console.log(`  ! VITE_SUPABASE_URL is a dashboard link; the app converts it, but set it to https://${ref}.supabase.co`);
+
+  if (/"sb_secret_[A-Za-z0-9_-]+"/.test(bundle)) {
+    return fail('No secret Supabase key in the frontend', 'A secret key is in the public bundle: rotate it in Supabase now');
+  }
+  const key = bundle.match(/"(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"/)?.[1];
+  if (!key) return fail('Frontend is built with the Supabase publishable key', 'Set VITE_SUPABASE_ANON_KEY on Vercel and redeploy');
+  if (key.startsWith('eyJ') && JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role !== 'anon') {
+    return fail('The key in the frontend is the anon/publishable key', 'A secret key is in the public bundle: rotate it in Supabase now');
+  }
+  const settings = await get(`https://${ref}.supabase.co/auth/v1/settings`, { headers: { apikey: key } });
+  check(settings.res.ok, 'Supabase Auth answers with the frontend’s URL and key', `got ${settings.res.status} ${settings.text.slice(0, 120)}`);
+  if (settings.json) check(settings.json.external?.email !== false, 'Email sign-up is enabled in Supabase');
 }
 
 if (api) await checkApi();

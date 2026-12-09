@@ -67,14 +67,14 @@ export function AuthProvider({ children }) {
             emailRedirectTo: `${window.location.origin}/login?verified=1`,
           },
         });
-        if (error) throw error;
+        if (error) throw authError(error);
         // With email confirmation on, Supabase returns no session until the link is clicked
         return { needsVerification: !data.session };
       },
 
       async signIn({ email, password }) {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+        if (error) throw authError(error);
       },
 
       async resendVerification(email) {
@@ -83,7 +83,7 @@ export function AuthProvider({ children }) {
           email,
           options: { emailRedirectTo: `${window.location.origin}/login?verified=1` },
         });
-        if (error) throw error;
+        if (error) throw authError(error);
       },
 
       async signOut() {
@@ -94,6 +94,19 @@ export function AuthProvider({ children }) {
   }, [session, profile, profileError, sessionReady, profileLoading, userId, loadProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/** Supabase reports an unreachable server as "Failed to fetch"; say what that means. */
+export function authError(error) {
+  const offline = error?.name === 'AuthRetryableFetchError' || /failed to fetch|networkerror|load failed/i.test(error?.message || '');
+  if (!offline) return error;
+  const friendly = new Error(
+    navigator.onLine === false
+      ? 'You seem to be offline. Check your connection and try again.'
+      : 'Can’t reach the sign-in service right now. Please try again in a moment.'
+  );
+  friendly.cause = error;
+  return friendly;
 }
 
 export function useAuth() {

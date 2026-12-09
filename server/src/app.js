@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import env from './config/env.js';
 import healthRoutes from './routes/health.js';
 import pollRoutes from './routes/polls.js';
+import authRoutes from './routes/auth.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -25,6 +26,7 @@ app.use(morgan(env.isProd ? 'combined' : 'dev'));
 
 app.get('/', (req, res) => res.json({ name: 'PollVote API', docs: '/api/health' }));
 app.use('/api/health', healthRoutes);
+app.use('/api/auth', authRoutes);
 app.use('/api/polls', pollRoutes);
 
 app.use(notFound);

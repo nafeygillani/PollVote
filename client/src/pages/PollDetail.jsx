@@ -1,26 +1,41 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import StatusBadge, { TypeBadge } from '../components/StatusBadge.jsx';
 import { Loader, ErrorState, DemoNotice } from '../components/Feedback.jsx';
 import useAsync from '../hooks/useAsync.js';
-import { fetchPoll } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { fetchPoll, submitVote } from '../services/api.js';
 import { formatDate, getPollStatus, timingLabel } from '../utils/poll.js';
+
+/** { [questionId]: optionId[] } from the user's stored vote */
+const answersFromVote = (vote) =>
+  Object.fromEntries((vote?.answers || []).map((a) => [a.question, a.optionIds]));
 
 export default function PollDetail() {
   const { id } = useParams();
-  const { data: poll, isDemo, loading, error } = useAsync(() => fetchPoll(id), [id]);
-  const [answers, setAnswers] = useState({}); // { [questionId]: optionId[] }
-  const [notice, setNotice] = useState('');
+  const location = useLocation();
+  const { session, user, loading: authLoading } = useAuth();
+  const { data: poll, isDemo, loading, error, setData } = useAsync(() => fetchPoll(id), [id, session?.user?.id]);
+  const [answers, setAnswers] = useState({});
+  const [notice, setNotice] = useState({ type: '', text: '' });
+  const [submitting, setSubmitting] = useState(false);
 
-  if (loading) return <Loader label="Loading poll…" />;
+  useEffect(() => {
+    setAnswers(answersFromVote(poll?.myVote));
+  }, [poll?.myVote]);
+
+  if (loading && !poll) return <Loader label="Loading poll…" />;
   if (error) return <ErrorState error={error} />;
 
   const status = getPollStatus(poll);
-  const canVote = status === 'open';
   const questions = poll.questions || [];
+  const hasVoted = Boolean(poll.hasVoted);
+  const canVote = status === 'open' && !hasVoted && !isDemo;
+  const needsLogin = canVote && !session && !authLoading;
+  const needsVerification = canVote && user && !user.isVerified;
 
   const toggle = (question, optionId) => {
-    setNotice('');
+    setNotice({ type: '', text: '' });
     setAnswers((prev) => {
       const current = prev[question._id] || [];
       if (question.type === 'single') return { ...prev, [question._id]: [optionId] };
@@ -33,14 +48,25 @@ export default function PollDetail() {
   const answeredCount = questions.filter((q) => (answers[q._id] || []).length > 0).length;
   const missingRequired = questions.some((q) => q.isRequired !== false && !(answers[q._id] || []).length);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (missingRequired) {
-      setNotice('Please answer every required question before submitting.');
+      setNotice({ type: 'error', text: 'Please answer every required question before submitting.' });
       return;
     }
-    // Vote submission (POST /api/polls/:id/votes) is implemented in Module 2.
-    setNotice('Your ballot is ready. Secure vote submission will be enabled once authentication is connected.');
+    setSubmitting(true);
+    try {
+      const ballot = Object.entries(answers)
+        .filter(([, optionIds]) => optionIds.length)
+        .map(([question, optionIds]) => ({ question, optionIds }));
+      const result = await submitVote(poll._id, ballot);
+      setData(result.poll);
+      setNotice({ type: 'success', text: 'Thanks, your response has been recorded.' });
+    } catch (err) {
+      setNotice({ type: 'error', text: err.message });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -55,6 +81,11 @@ export default function PollDetail() {
         <div className="poll-card-head">
           <TypeBadge type={poll.type} />
           <StatusBadge status={status} />
+          {poll.canManage && (
+            <Link to={`/polls/${poll._id}/edit`} className="btn btn-outline btn-sm push-right">
+              Edit poll
+            </Link>
+          )}
         </div>
         <h1>{poll.title}</h1>
         <p className="muted lead">{poll.description}</p>
@@ -79,7 +110,31 @@ export default function PollDetail() {
         <p className="small timing">{timingLabel(poll)}</p>
       </header>
 
-      {!canVote && (
+      {notice.text && (
+        <p className={`notice notice-${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'}>
+          {notice.text}
+          {notice.type === 'success' && poll.resultsVisible && (
+            <>
+              {' '}
+              <Link to={`/polls/${poll._id}/results`}>See the results →</Link>
+            </>
+          )}
+        </p>
+      )}
+
+      {hasVoted && !notice.text && (
+        <div className="notice notice-success">
+          You responded on {formatDate(poll.myVote.submittedAt)}. Each person can respond once.
+          {poll.resultsVisible && (
+            <>
+              {' '}
+              <Link to={`/polls/${poll._id}/results`}>See the results →</Link>
+            </>
+          )}
+        </div>
+      )}
+
+      {status !== 'open' && (
         <div className="notice notice-info">
           {status === 'upcoming' && 'This poll has not opened yet. Come back once voting starts.'}
           {status === 'closed' && (
@@ -87,8 +142,25 @@ export default function PollDetail() {
               Voting for this poll has ended. <Link to={`/polls/${poll._id}/results`}>View the results →</Link>
             </>
           )}
-          {status === 'draft' && 'This poll is still a draft.'}
+          {status === 'draft' && 'This poll is still a draft. Only you can see it.'}
         </div>
+      )}
+
+      {needsLogin && (
+        <div className="notice notice-info">
+          <Link to="/login" state={{ from: location.pathname }}>
+            Log in
+          </Link>{' '}
+          or{' '}
+          <Link to="/register" state={{ from: location.pathname }}>
+            create an account
+          </Link>{' '}
+          to respond to this poll.
+        </div>
+      )}
+
+      {needsVerification && (
+        <div className="notice">Confirm your email address to vote. Check your inbox for the link from PollVote.</div>
       )}
 
       <form className="ballot" onSubmit={handleSubmit} noValidate>
@@ -96,15 +168,17 @@ export default function PollDetail() {
           const selected = answers[q._id] || [];
           const inputType = q.type === 'multiple' ? 'checkbox' : 'radio';
           return (
-            <fieldset key={q._id} className="card question" disabled={!canVote}>
+            <fieldset key={q._id} className="card question" disabled={!canVote || needsLogin || submitting}>
               <legend>
                 <span className="q-number">Q{idx + 1}</span> {q.text}
-                {q.isRequired !== false && <span className="required" aria-label="required">*</span>}
+                {q.isRequired !== false && (
+                  <span className="required" aria-label="required">
+                    *
+                  </span>
+                )}
               </legend>
               {q.type === 'multiple' && (
-                <p className="small muted">
-                  Select {q.maxSelections ? `up to ${q.maxSelections}` : 'all that apply'}
-                </p>
+                <p className="small muted">Select {q.maxSelections ? `up to ${q.maxSelections}` : 'all that apply'}</p>
               )}
               <div className="options">
                 {q.options.map((o) => (
@@ -124,24 +198,19 @@ export default function PollDetail() {
           );
         })}
 
-        {canVote && (
+        {canVote && !needsLogin && (
           <div className="ballot-footer card">
             <span className="muted">
               {answeredCount} of {questions.length} answered
             </span>
-            <button type="submit" className="btn btn-primary btn-lg">
-              Submit response
+            <button type="submit" className="btn btn-primary btn-lg" disabled={submitting || needsVerification}>
+              {submitting ? 'Submitting…' : 'Submit response'}
             </button>
           </div>
         )}
-        {notice && (
-          <p className="notice" role="status">
-            {notice}
-          </p>
-        )}
       </form>
 
-      {poll.resultsVisibility === 'always' && status !== 'closed' && (
+      {poll.resultsVisibility === 'always' && status === 'open' && !hasVoted && (
         <p className="center">
           <Link to={`/polls/${poll._id}/results`} className="link">
             View live results →

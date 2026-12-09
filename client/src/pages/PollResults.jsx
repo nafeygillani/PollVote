@@ -14,7 +14,12 @@ export default function PollResults() {
   if (error) return <ErrorState error={error} />;
 
   const status = getPollStatus(poll);
-  const hidden = poll.resultsVisibility === 'after_close' && status !== 'closed';
+  // The API says whether this viewer may see counts; demo data falls back to the poll setting
+  const hidden =
+    poll.resultsVisible !== undefined
+      ? !poll.resultsVisible
+      : poll.resultsVisibility === 'after_close' && status !== 'closed';
+  const voteFirst = hidden && poll.resultsVisibility === 'after_vote' && status === 'open';
 
   return (
     <div className="poll-detail">
@@ -37,10 +42,14 @@ export default function PollResults() {
 
       {hidden ? (
         <div className="state card">
-          <h2>Results are sealed</h2>
-          <p className="muted">The organizer will publish results once this poll closes.</p>
+          <h2>{voteFirst ? 'Vote to see the results' : 'Results are sealed'}</h2>
+          <p className="muted">
+            {voteFirst
+              ? 'Results for this poll are shown once you have submitted your response.'
+              : 'Results will be shown once this poll closes.'}
+          </p>
           <Link to={`/polls/${poll._id}`} className="btn btn-outline">
-            Back to poll
+            {voteFirst ? 'Go to the ballot' : 'Back to poll'}
           </Link>
         </div>
       ) : (

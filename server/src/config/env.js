@@ -14,7 +14,13 @@ const env = {
     .map((o) => o.trim())
     .filter(Boolean),
   supabaseUrl: process.env.SUPABASE_URL || '',
-  supabaseJwtSecret: process.env.SUPABASE_JWT_SECRET || '',
+  // anon / publishable key: only used to ask Supabase who a token belongs to
+  supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
+  // Emails that always get the admin role (comma-separated)
+  adminEmails: (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean),
 };
 
 env.isProd = env.nodeEnv === 'production';

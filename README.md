@@ -6,6 +6,8 @@ Organizers create elections and surveys with multiple questions and a closing ti
 
 Built with React, Node.js, Express, MongoDB Atlas and Supabase Auth.
 
+[![CI](https://github.com/nafeygillani/PollVote/actions/workflows/ci.yml/badge.svg)](https://github.com/nafeygillani/PollVote/actions/workflows/ci.yml)
+
 ## Screenshots
 
 | Home | Browse polls |
@@ -31,6 +33,7 @@ Built with React, Node.js, Express, MongoDB Atlas and Supabase Auth.
 - Form checks before saving, with the same rules enforced again by the API
 - Accounts with email verification through Supabase Auth
 - Responsive layout for mobile and desktop
+- Rate limiting, security headers and clear error messages (offline, server waking up, session expired)
 
 ## Tech stack
 
@@ -40,13 +43,15 @@ Built with React, Node.js, Express, MongoDB Atlas and Supabase Auth.
 | Backend | Node.js, Express |
 | Database | MongoDB Atlas, Mongoose |
 | Auth | Supabase Auth |
+| Testing | Node test runner (API), Vitest + Testing Library (React), GitHub Actions |
 | Hosting | Vercel (frontend), Render (backend) |
 
 ## Project structure
 
 ```
 pollvote/
-├── client/              React frontend
+├── .github/workflows/   CI: runs every test on push and pull request
+├── client/              React frontend (+ vercel.json)
 │   └── src/
 │       ├── components/
 │       ├── context/
@@ -55,7 +60,8 @@ pollvote/
 │       ├── services/
 │       ├── hooks/
 │       ├── utils/
-│       └── styles/
+│       ├── styles/
+│       └── test/        Test setup and fixtures (tests sit next to the code)
 └── server/              Express API
     ├── src/
     │   ├── config/
@@ -64,7 +70,10 @@ pollvote/
     │   ├── middleware/
     │   ├── services/
     │   └── seed.js
-    └── test/
+    └── test/            Unit and API integration tests
+├── scripts/smoke.mjs    Post-deploy check of a live deployment
+├── docs/DEPLOYMENT.md   Step-by-step deployment guide
+└── render.yaml          Render Blueprint for the API
 ```
 
 ## Database models
@@ -106,13 +115,14 @@ The response has `data` (the polls) and `meta` with `total`, `page`, `pages` and
 
 Rules enforced by the API:
 
-- Only organizers and admins can create polls, and only the owner can change one.
+- Only organizers and admins can create polls, and only the owner (or an admin) can change one. Nobody can give themselves the admin role.
 - Questions and the opening time are locked once a poll has responses.
 - A poll must stay open for at least 5 minutes and at most a year, and its closing time must be in the future when it goes live.
 - Once a poll has closed it can't be edited any more (it can still be deleted).
 - Votes are only accepted while a poll is open, from users with a confirmed email and, if set, an allowed email domain.
 - A unique index on `{poll, user}` and a transaction around each vote mean a user can't be counted twice, even when two requests arrive at once.
 - Vote counts stay hidden until the viewer is allowed to see them (`always`, `after_vote` or `after_close`).
+- Each user (or IP, for guests) gets 100 writes and 3000 reads per 15 minutes; past that the API answers 429 with `Retry-After`.
 
 ## Running locally
 
@@ -129,15 +139,54 @@ Create `server/.env` from `server/.env.example` and `client/.env` from `client/.
 ```bash
 npm run seed   # sample data
 npm run dev    # API on http://localhost:5000, app on http://localhost:5173
-npm test -w server   # API tests (use a separate pollvote_test database)
 ```
+
+## Testing
+
+```bash
+npm test              # everything
+npm run test:server   # API: unit tests + integration tests against MongoDB
+npm run test:client   # React: utilities, API client, forms, ballot, results
+```
+
+| Suite | What it covers |
+| --- | --- |
+| `server/test/unit.test.js` | Poll status from dates, input validation, ballot rules (limits, required questions, domains), list filters, rate limiter |
+| `server/test/api.test.js` | Auth, poll create/edit/publish/close/delete, ownership, duplicate and concurrent votes, locked questions, listing and search |
+| `server/test/rules.test.js` | Roles and admin emails, email verification, expiry (upcoming / auto-closed polls), exact result counts, results visibility, CORS, headers, error responses |
+| `client/src/**/*.test.js(x)` | Result maths and filters, form rules, API client errors, poll form, polls page filters, ballot limits and submission, results page |
+
+The API tests need a MongoDB replica set (votes use transactions). Locally they use `MONGODB_URI` with a separate `pollvote_test` database; set `TEST_MONGODB_URI` to use another server. CI starts a throwaway MongoDB in Docker. Supabase is replaced with a fake token checker, so no real accounts are created.
+
+## Deployment
+
+The API is deployed to Render from [`render.yaml`](render.yaml) and the frontend to Vercel from [`client/vercel.json`](client/vercel.json). The full walkthrough (Atlas network access, environment variables, Supabase redirect URLs, troubleshooting) is in **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
+
+After deploying, check everything end to end:
+
+```bash
+npm run smoke -- --api https://<api>.onrender.com --web https://<app>.vercel.app
+```
+
+### Environment variables
+
+| Where | Variable | Purpose |
+| --- | --- | --- |
+| API | `MONGODB_URI` | Atlas connection string |
+| API | `CLIENT_ORIGIN` | Allowed frontend origins, comma-separated; `*` matches one subdomain label |
+| API | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Used to check access tokens |
+| API | `ADMIN_EMAILS` | Optional, emails that get the admin role |
+| API | `RATE_LIMIT_READS`, `RATE_LIMIT_WRITES` | Optional, requests per 15 minutes (defaults 3000 / 100) |
+| Frontend | `VITE_API_URL` | API base URL (empty in development) |
+| Frontend | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Supabase project URL and publishable key |
+| Frontend | `VITE_USE_MOCK` | Optional, `true` to run on demo data without an API |
 
 ## Roadmap
 
 - [x] Module 1 – Project setup, layout, poll screens, database models
 - [x] Module 2 – Poll create/edit/delete, authentication, voting API
 - [x] Module 3 – Filters, search, validation, live results
-- [ ] Module 4 – Testing and deployment
+- [ ] Module 4 – Testing and deployment (tests, CI and deploy setup done; live deployment next)
 
 ## Author
 

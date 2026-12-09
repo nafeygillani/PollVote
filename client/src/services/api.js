@@ -3,7 +3,9 @@ import { filterPolls, listParams } from '../utils/poll.js';
 import { getAccessToken } from '../lib/supabase.js';
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
-const USE_MOCK = import.meta.env.VITE_USE_MOCK; // 'true' | 'false' | undefined
+// 'true' = always demo data, 'false' = never. Unset: fall back to demo data only in
+// development, so a production site never shows made-up polls when the API is asleep.
+const USE_MOCK = import.meta.env.VITE_USE_MOCK || (import.meta.env.PROD ? 'false' : '');
 
 async function request(path, { method = 'GET', body } = {}) {
   const token = await getAccessToken();
@@ -24,9 +26,19 @@ async function request(path, { method = 'GET', body } = {}) {
     throw err;
   }
   if (res.status === 204) return {};
+  const fallback = res.status >= 500 ? 'The server ran into a problem. Please try again.' : `Request failed (${res.status})`;
+
+  // Anything but JSON means something other than our API answered (a proxy page, or the
+  // frontend host itself when VITE_API_URL is missing)
+  if (!(res.headers.get('content-type') || '').includes('application/json')) {
+    const err = new Error(res.ok ? 'The server sent an unexpected reply. The API address may be set up incorrectly.' : fallback);
+    err.status = res.ok ? 502 : res.status;
+    err.fromApi = false;
+    throw err;
+  }
+
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const fallback = res.status >= 500 ? 'The server ran into a problem. Please try again.' : `Request failed (${res.status})`;
     const err = new Error(json?.error?.message || fallback);
     err.status = res.status;
     err.details = json?.error?.details;

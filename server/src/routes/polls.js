@@ -290,6 +290,8 @@ router.post(
   requireVerified,
   asyncRoute(async (req, res) => {
     const poll = await loadPoll(req.params.id);
+    // Drafts are invisible to everyone but their organizer, so don't confirm they exist
+    if (!poll.isPublished) throw new ApiError(404, 'Poll not found');
     const vote = await castVote(poll, req.user, req.body?.answers);
     const updated = await serializePoll(poll._id, req.user);
     res.status(201).json({

@@ -1,10 +1,23 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+const SLOW_AFTER_MS = 6000;
+
 export function Loader({ label = 'Loading…' }) {
+  // The free API host sleeps when idle; explain the wait instead of spinning silently
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <div className="state" role="status">
       <span className="spinner" aria-hidden="true" />
       <span>{label}</span>
+      {slow && (
+        <span className="small muted">The server may be waking up after a quiet spell. This can take up to a minute.</span>
+      )}
     </div>
   );
 }

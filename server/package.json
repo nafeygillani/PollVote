@@ -11,7 +11,8 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "seed": "node src/seed.js",
-    "test": "node --test --test-concurrency=1 test/"
+    "test": "node --import ./test/setup.js --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "test:unit": "node --import ./test/setup.js --test test/unit.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

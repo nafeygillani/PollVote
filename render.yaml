@@ -1,0 +1,36 @@
+# Render Blueprint for the PollVote API.
+# Render dashboard > New > Blueprint > pick this repository. Values marked
+# "sync: false" are asked for once when the Blueprint is created.
+services:
+  - type: web
+    name: pollvote-api
+    runtime: node
+    plan: free
+    # Pick the region closest to your MongoDB Atlas cluster
+    region: singapore
+    # Install only the server's packages, exactly as pinned in package-lock.json
+    buildCommand: npm ci --workspace server --include-workspace-root=false --omit=dev
+    startCommand: npm start --workspace server
+    healthCheckPath: /api/health
+    autoDeploy: true
+    # Only redeploy when the API (or its dependencies) change
+    buildFilter:
+      paths:
+        - server/**
+        - package-lock.json
+        - render.yaml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false

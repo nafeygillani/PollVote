@@ -1,73 +1,10 @@
-// API tests for poll CRUD, auth and voting.
-// Uses a separate "pollvote_test" database on the same cluster and a fake
-// token verifier in place of Supabase. Run with: npm test -w server
-import { after, before, describe, test } from 'node:test';
+// API tests for poll CRUD, auth, voting, listing and filters. Setup lives in helpers.js.
+import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import mongoose from 'mongoose';
-import env from '../src/config/env.js';
-import app from '../src/app.js';
-import { Poll, Question, User, Vote } from '../src/models/index.js';
-import { setTokenVerifier } from '../src/services/authProvider.js';
+import { Poll, Question, Vote } from '../src/models/index.js';
+import { call, draftPoll, inDays, useTestServer } from './helpers.js';
 
-const confirmed = '2026-01-01T00:00:00Z';
-const people = {
-  org: { id: 'sb-org', email: 'org@campus.edu', email_confirmed_at: confirmed, user_metadata: { name: 'Olivia Organizer', role: 'organizer' } },
-  org2: { id: 'sb-org2', email: 'other@campus.edu', email_confirmed_at: confirmed, user_metadata: { name: 'Other Organizer', role: 'organizer' } },
-  stu: { id: 'sb-stu', email: 'sam@campus.edu', email_confirmed_at: confirmed, user_metadata: { name: 'Sam Student' } },
-  stu2: { id: 'sb-stu2', email: 'sara@campus.edu', email_confirmed_at: confirmed, user_metadata: { name: 'Sara Student' } },
-  unverified: { id: 'sb-unv', email: 'new@campus.edu', email_confirmed_at: null, user_metadata: { name: 'New Student' } },
-  outsider: { id: 'sb-out', email: 'guest@gmail.com', email_confirmed_at: confirmed, user_metadata: { name: 'Guest', role: 'student' } },
-};
-
-let server;
-
-// The Atlas user may not be allowed to drop databases, so empty each collection instead
-const clearAll = () => Promise.all([User, Poll, Question, Vote].map((M) => M.deleteMany({})));
-let base;
-
-async function call(method, path, { as, body } = {}) {
-  const res = await fetch(`${base}/api${path}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(as && { Authorization: `Bearer ${as}` }),
-    },
-    body: body && JSON.stringify(body),
-  });
-  const json = res.status === 204 ? null : await res.json();
-  return { status: res.status, body: json };
-}
-
-const inDays = (n) => new Date(Date.now() + n * 86_400_000).toISOString();
-
-const draftPoll = () => ({
-  title: 'Cafeteria survey',
-  description: 'Help us improve lunch',
-  type: 'survey',
-  closesAt: inDays(7),
-  resultsVisibility: 'after_vote',
-  questions: [
-    { text: 'How is the food?', type: 'single', options: ['Good', 'Okay', 'Bad'] },
-    { text: 'What should we add?', type: 'multiple', maxSelections: 2, options: ['Salads', 'Pasta', 'Wraps'] },
-    { text: 'Would you pay more?', type: 'single', isRequired: false, options: ['Yes', 'No'] },
-  ],
-});
-
-before(async () => {
-  if (!env.mongoUri) throw new Error('MONGODB_URI is required to run the API tests');
-  setTokenVerifier(async (token) => people[token] || null);
-  await mongoose.connect(env.mongoUri, { dbName: 'pollvote_test', serverSelectionTimeoutMS: 15000 });
-  await Promise.all([User.init(), Poll.init(), Question.init(), Vote.init()]);
-  await clearAll();
-  server = app.listen(0);
-  base = `http://localhost:${server.address().port}`;
-});
-
-after(async () => {
-  await clearAll();
-  await mongoose.disconnect();
-  server?.close();
-});
+useTestServer();
 
 describe('auth', () => {
   test('rejects requests without a token', async () => {

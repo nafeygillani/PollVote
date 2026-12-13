@@ -2,18 +2,34 @@
 
 Secure campus election and survey platform.
 
-Organizers create elections and surveys with multiple questions and a closing time. Verified students vote once per poll, and results are shown as percentages.
+Organizers create elections and surveys with multiple questions and a closing time. Verified students vote once per poll, and results are shown as percentages that update live.
 
 Built with React, Node.js, Express, MongoDB Atlas and Supabase Auth.
 
 [![CI](https://github.com/nafeygillani/PollVote/actions/workflows/ci.yml/badge.svg)](https://github.com/nafeygillani/PollVote/actions/workflows/ci.yml)
 
-**Live app:** https://poll-vote-mauve.vercel.app
-**API:** https://pollvote-api.onrender.com/api/health
+| | |
+| --- | --- |
+| **Live app** | https://poll-vote-mauve.vercel.app |
+| **API health** | https://pollvote-api.onrender.com/api/health |
+| **Source** | https://github.com/nafeygillani/PollVote |
 
 The API is on Render's free plan, so the first request after a quiet spell can take up to a minute while it wakes up.
 
+## How it works
+
+| Role | What they can do |
+| --- | --- |
+| **Guest** | Browse polls, read details and see public results |
+| **Student** | Sign up with a campus email, confirm it, and vote once in each open poll |
+| **Organizer** | Everything a student can do, plus create, edit, publish, close and delete their own polls |
+| **Admin** | Manage any poll. Given only to emails listed in `ADMIN_EMAILS`, never chosen at sign-up |
+
+A poll's life: **draft** → **upcoming** (published, not open yet) → **open** → **closed**. Status comes from the opening and closing times, so polls open and close on their own. Organizers can also close a poll early.
+
 ## Screenshots
+
+Taken with the app's sample polls.
 
 | Home | Browse polls |
 | --- | --- |
@@ -32,7 +48,7 @@ The API is on Render's free plan, so the first request after a quiet spell can t
 - Elections and surveys with single or multiple choice questions
 - One response per user per poll
 - Opening and closing times for each poll
-- Percentage results that update live while a poll is open
+- Percentage results that update live while a poll is open, with leaders, ties and winners
 - Poll list with status and type filters, search, sorting and pages (shareable through the URL)
 - Organizer dashboard to create, edit, publish, close and delete polls, with its own filters and search
 - Form checks before saving, with the same rules enforced again by the API
@@ -58,26 +74,29 @@ pollvote/
 ├── .github/workflows/   CI: runs every test on push and pull request
 ├── client/              React frontend (+ vercel.json)
 │   └── src/
-│       ├── components/
-│       ├── context/
-│       ├── lib/
+│       ├── components/  Shared UI (poll form, cards, result bars, guards)
+│       ├── context/     Signed-in user
+│       ├── data/        Sample polls for demo mode
+│       ├── hooks/       Data loading, live refresh
+│       ├── lib/         Supabase client
 │       ├── pages/
-│       ├── services/
-│       ├── hooks/
-│       ├── utils/
+│       ├── services/    API client
 │       ├── styles/
+│       ├── utils/       Poll status, results maths, form rules
 │       └── test/        Test setup and fixtures (tests sit next to the code)
-└── server/              Express API
-    ├── src/
-    │   ├── config/
-    │   ├── models/
-    │   ├── routes/
-    │   ├── middleware/
-    │   ├── services/
-    │   └── seed.js
-    └── test/            Unit and API integration tests
+├── server/              Express API
+│   ├── src/
+│   │   ├── config/      Environment and database connection
+│   │   ├── middleware/  Auth, rate limits, errors
+│   │   ├── models/
+│   │   ├── routes/
+│   │   ├── services/    Poll input, list filters, voting rules
+│   │   └── seed.js
+│   └── test/            Unit and API integration tests
+├── docs/
+│   ├── DEPLOYMENT.md    Step-by-step deployment guide
+│   └── screenshots/
 ├── scripts/smoke.mjs    Post-deploy check of a live deployment
-├── docs/DEPLOYMENT.md   Step-by-step deployment guide
 └── render.yaml          Render Blueprint for the API
 ```
 
@@ -131,7 +150,7 @@ Rules enforced by the API:
 
 ## Running locally
 
-Requirements: Node.js 18+ and a MongoDB Atlas cluster.
+Requirements: Node.js 18 or newer (CI uses 22), a MongoDB Atlas cluster and a Supabase project.
 
 ```bash
 git clone https://github.com/nafeygillani/PollVote.git
@@ -145,6 +164,8 @@ Create `server/.env` from `server/.env.example` and `client/.env` from `client/.
 npm run seed   # sample data
 npm run dev    # API on http://localhost:5000, app on http://localhost:5173
 ```
+
+> **Careful:** `npm run seed` deletes every user, poll and vote in the database it points at before adding the sample data. Give local development its own database name in `MONGODB_URI` (for example `/pollvote_dev`) so it can't touch the live data.
 
 ## Testing
 
@@ -191,11 +212,15 @@ npm run smoke -- --api https://pollvote-api.onrender.com --web https://poll-vote
 - [x] Module 1 – Project setup, layout, poll screens, database models
 - [x] Module 2 – Poll create/edit/delete, authentication, voting API
 - [x] Module 3 – Filters, search, validation, live results
-- [x] Module 4 – Testing and deployment
+- [x] Module 4 – Testing (125 automated tests), CI and deployment
+
+Ideas for later: CSV export of results, email reminders before a poll closes, and charts in the organizer dashboard.
 
 ## Author
 
-Muhammad Nafey Mubeen Gillani
+**Muhammad Nafey Mubeen Gillani** · [GitHub](https://github.com/nafeygillani)
+
+Built as a full stack development internship project at Zynvex (FSD-10).
 
 ## License
 
